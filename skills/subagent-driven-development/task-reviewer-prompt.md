@@ -231,8 +231,9 @@ Subagent (general-purpose):
 **Placeholders:**
 - `[MODEL]` — REQUIRED: reviewer model per SKILL.md Model Selection
 - `[BRIEF_FILE]` — REQUIRED: the batch brief
-  (`bash scripts/task-brief PLAN_FILE TASKS` reports `wrote <path>: …`, where `TASKS` is
-  `N-M`, `N,M,P`, or `N`; same file the implementer worked from)
+  (`bash scripts/task-brief PLAN_FILE TASKS`, run by its absolute path,
+  reports `wrote <path>: …`, where `TASKS` is `N-M`, `N,M,P`, or `N`; same
+  file the implementer worked from)
 - `[GLOBAL_CONSTRAINTS]` — the binding requirements copied verbatim from
   the plan's Global Constraints section or the spec: exact values, formats,
   and stated relationships between components (not process rules — those
@@ -242,7 +243,8 @@ Subagent (general-purpose):
 - `[BASE_SHA]` — commit before this task
 - `[HEAD_SHA]` — current commit
 - `[DIFF_FILE]` — REQUIRED: the path the controller wrote the review
-  package to (`bash scripts/review-package PLAN_FILE BASE HEAD` reports the unique
+  package to (`bash scripts/review-package PLAN_FILE BASE HEAD`, run by its
+  absolute path, from the working tree you're executing in, reports the unique
   path it wrote; the package never enters the controller's context)
 - `[FINDINGS_FILE]` — REQUIRED: where to write the full report. Name it
   after the brief, swapping `-brief` for `-review-R` (brief

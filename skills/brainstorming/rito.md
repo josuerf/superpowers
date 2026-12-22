@@ -15,7 +15,8 @@ These parts of SKILL.md are switched off. Do not follow them, even where
 SKILL.md says MUST, never, or HARD-GATE:
 
 - **"First: What Do You Actually Know?"** There is no "quick, clear task"
-  branch. Whatever the size, you produce the document.
+  branch, no one-file tool built right away, and no change shown whole in a
+  message. Whatever the size, you produce the document.
 - **"Your First Message"**, entirely: no opt-out line and no opening
   question. The opt-out branch ("this skill is done", without a document)
   does not exist here: rito mode always ends with the document written.
@@ -56,6 +57,8 @@ SKILL.md says MUST, never, or HARD-GATE:
 - Read the project and its harness before deciding anything (the request's
   working directory is the product's repository).
 - Think wide privately; drop the weak ideas.
+- Read `references/written-design.md` in this directory for what the document
+  covers; its "Where it goes" and every wait on a person stay off.
 - Cover the ground: intent and why, goals, non-goals, anti-goals,
   constraints (with the harness documents that govern the work), what is
   left to the builder.

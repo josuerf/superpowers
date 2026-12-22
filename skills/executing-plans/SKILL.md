@@ -21,6 +21,10 @@ the final reviewer is the second pair of eyes.
 prove each step with a test you watched fail and then pass, and leave a
 record that survives your own forgetting.
 
+**Never on main:** on `main`, `master`, or a branch others share or that
+deploys <!-- [fork] -->, your first action is to create a branch for this
+plan (see Setup).
+
 **Narration:** between tool calls, narrate at most one short line — the
 ledger and the tool results carry the record.
 
@@ -109,8 +113,16 @@ digraph process {
 
 Ensure the work happens in an isolated workspace: use
 superpowers-prepared:using-git-worktrees to create one or verify the existing one.
-Never start implementation on a main/master branch without your human
-partner's explicit consent.
+
+**Branch before your first edit.** Run `git branch --show-current`. If it
+prints `main` or `master`, create a branch for this plan before touching
+any file (a worktree via superpowers-prepared:using-git-worktrees, or at least
+`git switch -c <plan-file-basename>`), and make every commit there. This
+is not a stop: it needs no permission, so do it and keep going. Commit on
+main only when your human partner has said in so many words to work on
+main. "Execute the plan", "implement it" and "go ahead" are requests to do
+the work, not consent to put it on main. Name the branch in your final
+message.
 
 Conversation memory does not survive compaction. An inline executor that
 loses its place re-implements tasks whose commits already exist — the same
@@ -123,7 +135,8 @@ The workspace and ledger are shared with superpowers-prepared:subagent-driven-de
 and the new one resumes from the same ledger.
 
 - Each plan owns a workspace: at skill start, run
-  `bash ../subagent-driven-development/scripts/sdd-workspace PLAN_FILE` — it
+  `bash ../subagent-driven-development/scripts/sdd-workspace PLAN_FILE` by
+  its absolute path, from the working tree you're executing in — it
   prints the plan's git-ignored directory
   (`<repo-root>/.superpowers/sdd/<plan-basename>/`), home to every
   artifact for THIS plan: ledger, briefs, review packages. Another plan's
@@ -138,7 +151,8 @@ and the new one resumes from the same ledger.
 - Create the ledger with its identity as the first line:
   `# SDD ledger — plan: <plan file path>`.
 - `git clean -fdx` will destroy the workspace (it's git-ignored scratch);
-  if that happens, recover from `git log`.
+  if that happens, recover the completed tasks from `git log`. Rulings and
+  deferred minors are not in git: they are lost.
 
 Read the plan once, note its context and Global Constraints, and create a
 todo per task. If the plan names a Spec, read that too: the spec is the
@@ -147,14 +161,10 @@ against it. A plan with no reachable spec gets a ledger note saying so —
 rulings made without one are provisional.
 
 **Phases are checkpoints here, not dispatch units.** When the plan groups its
-tasks under `## Phase P:` headings, keep one todo per *task* — the ledger and
-`task-done` record tasks, and a todo per phase would desynchronize the three.
-Use each phase boundary for what it was chosen to be: a point where the suite
-can run and mean something. At the end of a phase, run the project's full test
-command and ledger the result as `Phase <P>: complete (<command> → <result>)`.
-A phase that ends red is not a phase you leave.
-(In `superpowers-prepared:subagent-driven-development` the same phases become
-batches — one subagent each. Here you are one context, so they are checkpoints.)
+tasks under `## Phase P:` headings, keep one todo per *task*, as the ledger
+and `task-done` do. At the end of a phase, run the project's full test
+command and ledger it as `Phase <P>: complete (<command> → <result>)`. A
+phase that ends red is not a phase you leave.
 
 **REQUIRED SUB-SKILL:** load superpowers-prepared:test-driven-development now,
 before Task 1. It governs every step of every task below; a plan whose
@@ -179,7 +189,8 @@ in the workspace and read its tail; read a brief, not the whole plan.
 
 ### 1. Take the task
 
-- Run this skill's `bash scripts/task-start PLAN_FILE N`. It prints the brief
+- Run this skill's `bash scripts/task-start PLAN_FILE N` by its absolute
+  path, from the working tree you're executing in. It prints the brief
   path and BASE (the commit the task's range is cut from) in one call.
   Read the brief for every task, including ones you remember from setup:
   what you remember is a summary, the brief has the exact values,
@@ -221,17 +232,10 @@ read its output, and compare. Three outcomes:
 Commit as the plan's commit steps say. A task that spans several commits
 is fine; BASE is what the review range is cut from, never `HEAD~1`.
 
-**Domain skills apply to the steps, not instead of them.** They shape *how* you
-write the code the step calls for; they never replace the step's TDD order or
-its `Expected:` check:
-
-- UI/UX or frontend work → apply `frontend-design` for structure, styling, and
-  accessibility.
-- React/Next.js code → apply `vercel-react-best-practices`, or the equivalent
-  skill for the framework in use, for performance, data fetching, and bundle
-  size.
-- A new library, a pinned version, or an unfamiliar technology → use `context7`
-  (when available) for current documentation rather than recalling an API.
+**Domain skills shape how you write a step's code**; they never replace its
+TDD order or its `Expected:` check: `frontend-design` for UI work,
+`vercel-react-best-practices` (or the framework's equivalent) for
+React/Next.js, `context7` (when available) for a new library or version.
 
 ### 3. The completion contract
 
@@ -241,7 +245,7 @@ in this session — not inferred from the diff looking right:
 - Every test the brief names exists and ran in this task, and you read
   the output.
 - The final test run for the task passed — `task-done` is that run, and
-  it writes the command and result into the ledger line.
+  it writes the command, exit status, summary line, and log filename into the ledger line.
 - Every `Expected:` line in the brief was compared against real output.
 - Every deviation from the brief has a `Ruling:` line in the ledger.
 
@@ -251,16 +255,22 @@ the claim. If any item is missing, the task is not complete: finish it.
 ### 4. Complete the task
 
 Run this skill's `bash scripts/task-done PLAN_FILE N BASE -- <test command>`
-with the test command the brief names for the whole task. It runs the
+by its absolute path, from the working tree you're executing in, with the test command the brief names for the whole task. It runs the
 tests, keeps the full output in the workspace, prints the tail, and — only
 if they pass — appends the completion line to the ledger:
 
-`Task <N>: complete (commits <base7>..<head7>, tests: <command> → <result>)`
+`Task <N>: complete (commits <base7>..<head7>, tests: <command> → exit 0 — <last line> (log: task-<N>-tests.log))`
 
 A failing run records nothing; the task is not complete. When it records,
 mark the todo complete and take the next task.
 
 ## Final Review
+
+Before the review, finish the plan's closing sections. The last task's
+brief ends at the first plan-level heading after it (`task-brief` names it),
+so nothing from there on is in any brief. Read those sections and run every
+check they name, comparing each `Expected:` line; fix any failure like a
+failing step. Plan-authoring notes (self-review, handoff) are not steps.
 
 Inline dropped the per-task reviewer, never the verification. Run the gates in
 this order — cheapest first, and **exactly one branch-wide reviewer**.
@@ -279,10 +289,8 @@ Without it the gate measures the workspace root, which has no tests, and
 
 ### 2. One branch-wide review — carrasco OR code-reviewer, never both
 
-They read the same diff against overlapping rubrics. Running both doubles the
-review cost of the whole plan for a small overlap of extra findings, and the
-second pipeline's findings land after you have already started fixing the first
-one's — on a context that inline execution has already spent.
+Both read the same diff against overlapping rubrics; the second one doubles
+the cost and lands after you started fixing the first one's findings.
 
 - **Project opts into carrasco** (`.harness.config.json` →
   `reviewAggressiveness.enabled`): `superpowers-prepared:carrasco-review` **is**
@@ -323,6 +331,7 @@ Use superpowers-prepared:finishing-a-development-branch.
 
 | Excuse | Reality |
 |--------|---------|
+| "They said implement it, and the repo is on main, so main is fine" | The request is to do the work, not where to put it. Branch first; they merge when they're ready. |
 | "I remember what Task N says" | You remember a summary. The brief has the exact values. Read it. |
 | "The plan's code is right, skip watching the test fail" | A test you never saw fail proves nothing. It is one step. Run it. |
 | "I'll run the full suite at the end instead of per step" | Per-step runs are how you learn which step broke it. The end-of-task run is the contract, not a substitute. |

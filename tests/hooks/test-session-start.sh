@@ -188,6 +188,27 @@ assert_command_output \
     CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
     bash "$WRAPPER_UNDER_TEST" session-start
 
+zero_arg_out="$TEST_ROOT/zero-arg.out"
+zero_arg_rc=0
+bash "$WRAPPER_UNDER_TEST" >"$zero_arg_out" 2>&1 || zero_arg_rc=$?
+if [[ "$zero_arg_rc" -eq 0 && ! -s "$zero_arg_out" ]]; then
+    pass "zero-arg run-hook.cmd exits 0 with empty stdout/stderr"
+else
+    fail "zero-arg run-hook.cmd exits 0 with empty stdout/stderr (rc=$zero_arg_rc)"
+fi
+
+# Heredocs deadlock bash >= 5.1 on macOS under pipe pressure (#571), so
+# neither the wrapper nor the hook may contain one outside a comment line
+# (# or REM). The operator is split so this file does not match itself.
+heredoc_op='<''<'
+for hook_file in "$WRAPPER_UNDER_TEST" "$HOOK_UNDER_TEST"; do
+    if grep -q -- "$heredoc_op" <(grep -v -E '^[[:space:]]*(#|REM([[:space:]]|$))' "$hook_file"); then
+        fail "${hook_file##*/} contains no heredoc"
+    else
+        pass "${hook_file##*/} contains no heredoc"
+    fi
+done
+
 cursor_home="$(make_home cursor)"
 assert_command_output \
     "Cursor emits top-level additional_context only" \
@@ -251,6 +272,59 @@ assert_command_output \
     CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
     "$bash_bin" "$WRAPPER_UNDER_TEST" session-start
 
+# [fork] The fork's hook is bash-only. On a system with no bash (#2503),
+# run-hook.cmd falls back to zsh or sh; the hook must then exit 0 and print
+# nothing, instead of a syntax error at every session start.
+posix_sh=""
+for candidate in dash ash sh; do
+    if cand_bin="$(command -v "$candidate" 2>/dev/null)" \
+        && [[ -z "$(env -i "$cand_bin" -c 'echo "${BASH_VERSION:-}${ZSH_VERSION:-}"' 2>/dev/null)" ]]; then
+        posix_sh="$cand_bin"
+        break
+    fi
+done
+zsh_bin="$(command -v zsh || true)"
+if [[ -z "$posix_sh$zsh_bin" ]]; then
+    echo "  [SKIP] session-start without bash: no zsh or POSIX sh found"
+fi
+for other_sh in ${posix_sh:+"$posix_sh"} ${zsh_bin:+"$zsh_bin"}; do
+    other_rc=0
+    other_out="$(env -i PATH="" HOME="$(make_home "no-bash-${other_sh##*/}")" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
+        "$other_sh" "$HOOK_UNDER_TEST" 2>&1)" || other_rc=$?
+    if [[ "$other_rc" -eq 0 && -z "$other_out" ]]; then
+        pass "session-start run by ${other_sh##*/} (no bash) exits 0 with no output"
+    else
+        fail "session-start run by ${other_sh##*/} (no bash) exits 0 with no output (rc=$other_rc)"
+        echo "$other_out" | sed 's/^/      /'
+    fi
+done
+
+# Adversarial escaping test (backslashes, quotes, tabs, globs, CRLF).
+# [fork] The fork's hook drops CR, so the comparison ignores it.
+tricky_root="$TEST_ROOT/tricky-plugin"
+mkdir -p "$tricky_root/hooks" "$tricky_root/skills/using-superpowers"
+cp "$HOOK_UNDER_TEST" "$tricky_root/hooks/session-start"
+printf 'Line1: C:\\Users\\new\\tab"quote\\*?[foo]\\bar\r\nLine2:\twith\ttabs and ""quotes""\n\n' > "$tricky_root/skills/using-superpowers/SKILL.md"
+for tricky_sh in "$BASH"; do
+    tricky_rc=0
+    tricky_json="$(env -i PATH="" HOME="$(make_home "tricky-${tricky_sh##*/}")" CLAUDE_PLUGIN_ROOT="$tricky_root" \
+        "$tricky_sh" "$tricky_root/hooks/session-start")" || tricky_rc=$?
+    if [[ "$tricky_rc" -eq 0 ]] && node -e '
+        const fs = require("fs");
+        const raw = fs.readFileSync(process.argv[1], "utf8").replace(/\r/g, "").replace(/\n+$/, "");
+        const parsed = JSON.parse(process.argv[2]);
+        const ctx = parsed && parsed.hookSpecificOutput && parsed.hookSpecificOutput.additionalContext;
+        if (!ctx || !ctx.includes(raw)) {
+            console.error("tricky roundtrip mismatch");
+            process.exit(1);
+        }
+    ' "$tricky_root/skills/using-superpowers/SKILL.md" "$tricky_json"; then
+        pass "${tricky_sh##*/} round-trips backslashes, quotes, tabs, globs, and CRLF in JSON"
+    else
+        fail "${tricky_sh##*/} round-trips backslashes, quotes, tabs, globs, and CRLF in JSON (rc=$tricky_rc)"
+    fi
+done
+
 # Run by bare filename from inside hooks/ ($0 has no slash), the plugin root
 # must still resolve.
 bare_name_home="$(make_home bare-name)"
@@ -298,27 +372,57 @@ assert_command_output \
     CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
     "$bash_bin" -c 'cd "$1" && exec "$2" "$3"' _ "$backslash_cwd" "$bash_bin" "$backslash_hook"
 
-# When cat is on PATH, the JSON must still go through it: the pipe absorbs
-# EPIPE on Windows + Git Bash (#1612). The stub records that it ran.
-cat_stub_dir="$TEST_ROOT/cat-stub/bin"
-cat_marker="$TEST_ROOT/cat-stub/used"
-mkdir -p "$cat_stub_dir"
-printf '#!%s\n: > "%s"\nexec /bin/cat "$@"\n' "$bash_bin" "$cat_marker" > "$cat_stub_dir/cat"
-chmod +x "$cat_stub_dir/cat"
-cat_stub_home="$(make_home cat-stub)"
-assert_command_output \
-    "session-start with cat on PATH emits nested additionalContext" \
-    "nested" \
-    "" \
-    "" \
-    "$cat_stub_home" \
-    PATH="$cat_stub_dir" \
-    CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
-    "$bash_bin" "$HOOK_UNDER_TEST"
-if [[ -f "$cat_marker" ]]; then
-    pass "session-start pipes its JSON through cat when cat is on PATH"
+# EPIPE on Windows + Git Bash (#1612): the harness can close the hook's stdout
+# before the JSON is written. The hook must still exit 0 with nothing on
+# stderr, directly and through run-hook.cmd. The reader (:) exits without
+# reading, so the write usually lands on a closed pipe.
+assert_closed_stdout() {
+    local description="$1"
+    shift
+    local err_file="$TEST_ROOT/closed-stdout.err"
+    local status
+    set +e
+    env -i PATH="${PATH:-}" HOME="$TEST_ROOT" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" "$@" 2>"$err_file" | :
+    status="${PIPESTATUS[0]}"
+    set -e
+    if [[ "$status" -eq 0 && ! -s "$err_file" ]]; then
+        pass "$description"
+    else
+        fail "$description"
+        echo "    exit $status, stderr:"
+        sed 's/^/      /' "$err_file"
+    fi
+}
+
+for _ in 1 2 3; do
+    assert_closed_stdout \
+        "session-start exits 0 silently when stdout is closed early" \
+        "$bash_bin" "$HOOK_UNDER_TEST"
+    assert_closed_stdout \
+        "run-hook.cmd exits 0 silently when stdout is closed early" \
+        "$bash_bin" "$WRAPPER_UNDER_TEST" session-start
+done
+
+# Each fork costs tens of milliseconds under Git Bash on Windows, and this hook
+# runs on every startup, /clear and compaction (#2081). Neither the hook nor
+# the wrapper may start a child process. Counted with Linux strace (Git for
+# Windows ships an unrelated strace.exe with other options).
+if [[ "$(uname -s)" == Linux ]] && command -v strace >/dev/null 2>&1; then
+    fork_log="$TEST_ROOT/forks.log"
+    for target in "$HOOK_UNDER_TEST" "$WRAPPER_UNDER_TEST session-start"; do
+        # shellcheck disable=SC2086 # split the wrapper's argument off its path
+        env -i PATH="${PATH:-}" HOME="$TEST_ROOT" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
+            strace -f -qq -e trace=fork,vfork,clone,clone3 -o "$fork_log" \
+            "$bash_bin" $target > /dev/null
+        forks="$(grep -c -E '(fork|clone3?)\(' "$fork_log" || true)"
+        if [[ "$forks" -eq 0 ]]; then
+            pass "${target##*/} starts no child processes"
+        else
+            fail "${target##*/} starts no child processes ($forks started)"
+        fi
+    done
 else
-    fail "session-start pipes its JSON through cat when cat is on PATH"
+    echo "  [SKIP] child-process count: needs Linux strace"
 fi
 
 # known-issues/ layout: the root known-issues.md is injected whole up to 8 KB

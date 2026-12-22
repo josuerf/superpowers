@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # SessionStart hook for superpowers plugin
 
+# [fork] This hook uses bash syntax. run-hook.cmd falls back to zsh or sh when
+# there is no bash, so leave quietly there instead of failing the session start.
+[ -n "${BASH_VERSION:-}" ] || exit 0
+
 set -euo pipefail
 
 # Determine plugin root directory.
@@ -498,7 +502,7 @@ skill_md="${PLUGIN_ROOT}/skills/using-superpowers/SKILL.md"
 using_superpowers_content="Error reading using-superpowers skill"
 if [ -r "$skill_md" ]; then
     using_superpowers_content="$(<"$skill_md")"
-    using_superpowers_content="${using_superpowers_content//$''/}"
+    using_superpowers_content="${using_superpowers_content//$'\r'/}"
     if [[ "$using_superpowers_content" == "---"$'
 '* ]]; then
         rest="${using_superpowers_content#*$'
@@ -514,24 +518,27 @@ if [ -r "$skill_md" ]; then
 fi
 
 # ── JSON escaping ──────────────────────────────────────────────────────────────
+# [fork] Writes the result to the variable named in $1 instead of printing it:
+# each command substitution forks, and a fork costs tens of milliseconds under
+# Git Bash (upstream #2081).
 escape_for_json() {
-    local s="$1"
+    local s="$2"
     s="${s//\\/\\\\}"
     s="${s//\"/\\\"}"
     s="${s//$'\n'/\\n}"
     s="${s//$'\r'/\\r}"
     s="${s//$'\t'/\\t}"
-    printf '%s' "$s"
+    printf -v "$1" '%s' "$s"
 }
 
-using_superpowers_escaped=$(escape_for_json "$using_superpowers_content")
-update_escaped=$(escape_for_json "$update_notice")
-git_escaped=$(escape_for_json "$git_notice")
-project_map_escaped=$(escape_for_json "$project_map_content")
-session_log_escaped=$(escape_for_json "$session_log_content")
-state_escaped=$(escape_for_json "$state_content")
-known_issues_escaped=$(escape_for_json "$known_issues_content")
-context_snapshot_escaped=$(escape_for_json "$context_snapshot_content")
+escape_for_json using_superpowers_escaped "$using_superpowers_content"
+escape_for_json update_escaped "$update_notice"
+escape_for_json git_escaped "$git_notice"
+escape_for_json project_map_escaped "$project_map_content"
+escape_for_json session_log_escaped "$session_log_content"
+escape_for_json state_escaped "$state_content"
+escape_for_json known_issues_escaped "$known_issues_content"
+escape_for_json context_snapshot_escaped "$context_snapshot_content"
 session_context="<EXTREMELY_IMPORTANT>\nYou have superpowers-prepared.\n\n**The \`superpowers-prepared:using-superpowers\` guidance is loaded below. For all other skills, use the \`Skill\` tool.**\n\n**MANDATORY FIRST ACTIONS — before ANY tool calls beyond reading files:**\n1. Silently activate token-efficiency (its rules apply immediately)\n2. Classify the task complexity (micro/lightweight/full) per the Entry Sequence below\n3. If the user names a specific skill (e.g. use brainstorming, use context management), that IS a Skill tool invocation — call \`Skill\` with that skill name. Do NOT re-implement the skill's purpose with ad-hoc agents or manual steps.\n\n${using_superpowers_escaped}\n\n${update_escaped}${git_escaped}\n</EXTREMELY_IMPORTANT>${project_map_escaped}${session_log_escaped}${state_escaped}${known_issues_escaped}${context_snapshot_escaped}"
 
 # ── Output ─────────────────────────────────────────────────────────────────────
@@ -547,21 +554,17 @@ session_context="<EXTREMELY_IMPORTANT>\nYou have superpowers-prepared.\n\n**The 
 # bug where heredoc variable expansion hangs when content exceeds ~512 bytes.
 # See: https://github.com/obra/superpowers/issues/571
 #
-# emit_json pipes printf through `cat` when cat is on PATH, to absorb EPIPE
-# on Windows. On Windows + Git Bash, the harness can close the hook's stdout
-# before printf finishes, and Git Bash's printf reports that EPIPE as
-# "printf: write error: Permission denied", which `set -euo pipefail` lets
-# escape as a startup diagnostic every session. Letting cat receive the EPIPE
-# keeps it out of the hook's error path (#1612). When PATH is broken and cat
-# can't be found (#2310), it falls back to printf alone so context still
-# gets injected.
+# emit_json absorbs EPIPE without a pipe through cat. On Windows + Git
+# Bash, the harness can close the hook's stdout before printf finishes, and
+# Git Bash's printf reports that EPIPE as "printf: write error: Permission
+# denied", which `set -euo pipefail` would let escape as a startup diagnostic
+# every session (#1612). SIGPIPE is ignored so other platforms see the same
+# error instead of a signal; the message is dropped and the status ignored.
+# No external command is involved, so a broken PATH (#2310) changes nothing.
 emit_json() {
+  trap '' PIPE
   # shellcheck disable=SC2059 # every caller passes a literal format string
-  if command -v cat >/dev/null 2>&1; then
-    printf "$@" | cat
-  else
-    printf "$@"
-  fi
+  printf "$@" 2>/dev/null || true
 }
 
 if [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then

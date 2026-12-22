@@ -18,7 +18,9 @@ fi
 plan=$1
 [ -f "$plan" ] || { echo "no such plan file: $plan" >&2; exit 2; }
 
-# sec <title-regex>: print the whole "## X" section, up to the next "## ".
+# sec <title-regex>: print the whole "## X" section, up to the next "## " or
+# the first Task or Phase heading at any depth: a plan with no Phase headings
+# goes straight from "## Review Focus" to "### Task 1".
 # Headings inside fenced code blocks are not headings.
 sec() {
   awk -v want="$1" '
@@ -27,6 +29,7 @@ sec() {
       if (insec) { insec = 0; exit }
       if ($0 ~ ("^##[ \t]+(" want ")([^A-Za-z].*)?$")) { insec = 1; next }
     }
+    insec && !infence && /^#+[ \t]+(Task|Phase)[ \t]+[A-Za-z.]*[0-9]/ { exit }
     insec { print }
   ' "$plan"
 }

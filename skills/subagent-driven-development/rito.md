@@ -23,8 +23,7 @@ where they say MUST, never, or REQUIRED:
 - **Setup**: no worktree, no branch, no `using-git-worktrees`, no consent
   question about the branch. Work in the current directory as it is.
 - **Ledger, workspace and this skill's scripts**: do not run
-  `scripts/sdd-workspace`, `scripts/task-brief` or
-  `scripts/review-package` (there is no plan file to give them), keep no
+  `sdd-workspace`, `task-brief` or `review-package` (there is no plan file to give them), keep no
   ledger, and never delete anything under `.superpowers/sdd/`.
 - **Batching, dispatching implementers, the task loop's review package,
   the fix loop, Final Review, Finish** and
@@ -94,7 +93,8 @@ these changes:
    guards, and try/catch this task removes**, **What would prove me
    wrong**, **What I do NOT know**, **Stop condition**. The full wording,
    and the symmetry sweep that closes each task, are in
-   `scripts/task-brief-context` (read it, do not run it). Then go on in
+   `task-brief-context`, in this skill's `scripts` directory (read it, do not
+   run it). Then go on in
    the same turn: do not end the turn after the readback. Every item under
    "What I do NOT know" becomes a ruling in your receipt.
 2. **Scope.** Implement exactly the task: change the files in `Arquivos`.

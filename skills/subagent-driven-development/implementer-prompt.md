@@ -223,7 +223,8 @@ Subagent (general-purpose, or the project agent that fits — see SKILL.md "Use 
 - `[MODEL]` — REQUIRED: implementer model per SKILL.md Model Selection; an
   omitted model silently inherits the session's most expensive one
 - `[BRIEF_FILE]` — REQUIRED: the batch brief
-  (`bash scripts/task-brief PLAN_FILE TASKS` reports `wrote <path>: …`; `TASKS` is `N-M`
+  (`bash scripts/task-brief PLAN_FILE TASKS`, run by its absolute path from
+  the working tree, reports `wrote <path>: …`; `TASKS` is `N-M`
   for a batch, `N,M,P` for an explicit list, or `N` for a lone task)
 - `[SUGGESTED_SKILLS]` — optional: the project or implementation-support
   skills that match this batch's work, or "none". Naming them saves the

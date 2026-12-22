@@ -5,6 +5,7 @@ carrasco, so a fresh code-reviewer is this run's whole-branch review. Paths
 in commands are relative to the executing-plans skill directory.
 
 Run `bash ../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_BASE HEAD`
+by its absolute path, from the working tree you're executing in
 (MERGE_BASE = the commit the branch started from, e.g.
 `git merge-base main HEAD`) and review from the file it prints.
 

@@ -2,6 +2,15 @@
 
 Browser-based visual brainstorming companion for showing mockups, diagrams, and options.
 
+<!-- [fork] -->
+**Local by default.** This companion runs on the
+machine; mockups land under `.superpowers/brainstorm/<session>/content` and
+nothing leaves it. In Claude Code you may also offer a Claude Artifact
+(`design`), which is hosted on claude.ai: a different trust boundary. Never
+switch to it on your own; after they accept a visual, ask once, "Want this
+local, a browser tab on your machine, or as a Claude Artifact you could
+share later?", and default to local.
+
 ## When to Use
 
 Decide per-question, not per-session. The test: **would the user understand this better by seeing it than reading it?**
@@ -88,6 +97,15 @@ bash scripts/start-server.sh --project-dir /path/to/project --open --foreground
 # script, owns backgrounding. The launcher is a .sh, so invoke it via bash
 # (on Windows, call Git Bash's bash.exe from the PowerShell tool).
 bash scripts/start-server.sh --project-dir /path/to/project --open --foreground
+```
+
+**Cursor:**
+```bash
+# Cursor reaps detached processes. The script auto-detects Cursor and switches
+# to foreground mode. Set block_until_ms: 0 on the Shell tool call so the
+# server survives across turns, then read <project>/.superpowers/brainstorm/<session>/state/server-info
+# on the next turn (or capture server-started JSON if already emitted) for url, screen_dir, and state_dir.
+bash scripts/start-server.sh --project-dir /path/to/project --open
 ```
 
 **Other environments:** The server must keep running in the background across conversation turns. If your environment reaps detached processes, use `--foreground` and launch the command with your platform's background execution mechanism.
@@ -207,6 +225,8 @@ The frame template provides these CSS classes for your content:
 </div>
 ```
 
+`.card-image` stacks children vertically (`min-height: 140px`) so multi-part mockups (e.g. `.mock-nav` + `.mock-content`) don't clip horizontally, while direct `img` and `svg` children stay centered.
+
 ### Mockup container
 
 ```html
@@ -288,7 +308,8 @@ If `$STATE_DIR/events` doesn't exist, the user didn't interact with the browser 
 ## Cleaning Up
 
 ```bash
-bash scripts/stop-server.sh $SESSION_DIR
+# Pass the session directory (the parent of state_dir from server-info):
+bash scripts/stop-server.sh /path/to/project/.superpowers/brainstorm/12345-1706000000
 ```
 
 If the session used `--project-dir`, mockup files persist in `.superpowers/brainstorm/` for later reference. Only `/tmp` sessions get deleted on stop.

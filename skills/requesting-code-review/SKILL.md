@@ -15,7 +15,6 @@ Dispatch a code reviewer subagent to catch issues before they cascade. The revie
 
 ## When
 
-- After completing a plan task or batch
 - After major refactor/feature work
 - Before merge or PR finalization
 
@@ -31,6 +30,8 @@ one's. Choose on the work: carrasco when the project's standards are the
 thing being enforced, the dispatch below otherwise. If a change is important
 enough to want both, run carrasco and let the whole-branch final review be
 the second opinion — that seat already exists.
+
+<!-- [fork] --> **Executing a plan?** superpowers-prepared:subagent-driven-development reviews each batch with its own batch reviewer, and both it and superpowers-prepared:executing-plans end with one whole-branch review. Follow their review steps; don't add a review of your own after each task.
 
 ## How
 
@@ -92,24 +93,6 @@ For changes involving complex logic, concurrency, state management, or critical 
 The red team agent finds concrete failure scenarios (specific inputs, race conditions, state corruption, resource exhaustion) that checklist-based review misses. It does NOT duplicate the security review — its focus is adversarial logic analysis, not OWASP/CWE compliance.
 
 **Red team critical findings block merge** alongside security critical findings.
-
-## Example
-
-```
-[Just completed Task 2: Add verification function]
-
-You: Let me request code review before proceeding.
-
-BASE_SHA=$(git log --oneline | grep "Task 1" | head -1 | cut -d' ' -f1)
-HEAD_SHA=$(git rev-parse HEAD)
-
-[Dispatch code reviewer subagent]
-  WHAT_WAS_IMPLEMENTED: ...
-  DESCRIPTION: Added verifyIndex() and repairIndex() with 4 issue types
-  PLAN_OR_REQUIREMENTS: Task 2 from docs/superpowers-prepared/plans/deployment-plan.md
-  BASE_SHA: a7981ec
-  HEAD_SHA: 3df7661
-```
 
 ## Auto-Fix Pipeline
 

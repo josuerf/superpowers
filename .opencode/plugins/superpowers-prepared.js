@@ -7,7 +7,8 @@
  *     the first user message (experimental.chat.messages.transform).
  *   V2 (opencode 2.x): loaded via the default export { id, setup } by
  *     PluginSupervisor. Registers each skill as a native Skill.Info and injects
- *     the bootstrap through ctx.session.hook("context").
+ *     the bootstrap through ctx.session.hook on `context`, `compaction`, and
+ *     `generate`, so every request shape carries the same cached prefix.
  *
  * Both paths skip bootstrap injection in task subagent (child) sessions, so a
  * worker does not restart the controller's design/approval cycle.
@@ -415,25 +416,26 @@ export const V1_MAPPING = `**Tool Mapping for OpenCode:**
 When skills request actions, substitute OpenCode equivalents:
 - Create or update todos → \`todowrite\`
 - \`Subagent (general-purpose):\` → \`task\` with \`subagent_type: "general"\`
-- Invoke a skill → OpenCode's native \`skill\` tool
+- Invoke a skill → OpenCode's native \`skill\` tool. Skill ids are bare names, so drop the \`superpowers-prepared:\` prefix skills use when they name each other (\`superpowers-prepared:brainstorming\` → \`skill\` with \`name: "brainstorming"\`)
 - Read files → \`read\`
-- Create, edit, or delete files → \`apply_patch\`
+- Create, edit, or delete files → use \`apply_patch\` when available; otherwise use \`write\` to create or overwrite files, \`edit\` for targeted changes, and \`bash\` for deletion
 - Run shell commands → \`bash\`
 - Search files → \`grep\`, \`glob\`
 - Fetch a URL → \`webfetch\`
 
 Use OpenCode's native \`skill\` tool to list and load skills.`;
 
-// V2 built-ins: no todo tool at all; task → subagent (agent name in 'agent',
-// continuation via sessionID); apply_patch → patch (patchText, same patch
+// V2 built-ins: 2.0.7 has no todo tool, and 2.3.2 has todowrite behind
+// experimental.todo; task → subagent (agent name in 'agent', continuation via
+// sessionID, background parameter present in 2.0.7 and absent in 2.3.2); apply_patch → patch (patchText, same patch
 // format); bash → shell. read, write, edit, grep, glob, webfetch, websearch,
-// and skill all exist under those names (verified against the 2.0.4 and 2.0.7
-// host contracts).
+// and skill all exist under those names (upstream checked them against the
+// 2.0.7 and 2.3.2 host contracts).
 export const V2_MAPPING = `**Tool Mapping for OpenCode:**
 When skills request actions, substitute OpenCode equivalents:
-- Create or update todos → OpenCode v2 has no todo tool; track the plan in a markdown file (or the harness's plan facility) instead
-- \`Subagent (general-purpose):\` → \`subagent\` with \`agent: "general"\` (give it \`description\` and \`prompt\`, optionally \`background\`; pass \`sessionID\` to continue a previous subagent)
-- Invoke a skill → OpenCode's native \`skill\` tool
+- Create or update todos → \`todowrite\` when available (\`experimental.todo\`); otherwise track the plan in a markdown file (or the harness's plan facility) instead
+- \`Subagent (general-purpose):\` → \`subagent\` with \`agent: "general"\` (give it \`description\` and \`prompt\`; pass \`sessionID\` to continue a previous subagent)
+- Invoke a skill → OpenCode's native \`skill\` tool. Skill ids are bare names, so drop the \`superpowers-prepared:\` prefix skills use when they name each other (\`superpowers-prepared:brainstorming\` → \`skill\` with \`id: "brainstorming"\`)
 - Read files → \`read\`
 - Create, edit, or delete files → use \`patch\` with \`patchText\` when available; otherwise use \`write\` to create or overwrite files, \`edit\` for targeted changes, and \`shell\` for deletion
 - Run shell commands → \`shell\` (\`command\`, \`workdir\`, \`timeout\`, \`background\`)
@@ -449,6 +451,11 @@ Use OpenCode's native \`skill\` tool to list and load skills.`;
 // agent step.
 const _bootstrapCache = new Map();
 
+// Opening of every injected bootstrap part. The already-injected guards match
+// it at the start of a part, so a prompt that merely mentions the tag
+// (upstream #2197) is not mistaken for the bootstrap.
+const BOOTSTRAP_MARKER = '<EXTREMELY_IMPORTANT>\nYou have superpowers-prepared.';
+
 const getBootstrapContent = (toolMapping, updateNotice = '') => {
   const cacheKey = `${toolMapping}\u0000${updateNotice}`;
   if (_bootstrapCache.has(cacheKey)) return _bootstrapCache.get(cacheKey);
@@ -462,8 +469,7 @@ const getBootstrapContent = (toolMapping, updateNotice = '') => {
   const { content } = extractAndStripFrontmatter(fs.readFileSync(skillPath, 'utf8'));
   const updateSection = updateNotice ? `\n\n${updateNotice}\n` : '';
 
-  _bootstrapCache.set(cacheKey, `<EXTREMELY_IMPORTANT>
-You have superpowers-prepared.
+  _bootstrapCache.set(cacheKey, `${BOOTSTRAP_MARKER}
 
 **IMPORTANT: The using-superpowers skill content is included below. It is ALREADY LOADED - you are currently following it. Do NOT use the skill tool to load "using-superpowers" again - that would be redundant.**
 
@@ -582,7 +588,7 @@ export const SuperpowersOptimizedPlugin = async ({ client } = {}) => {
       if (!firstUser || !firstUser.parts.length) return;
 
       // Guard: skip if the first user message already carries the bootstrap.
-      if (firstUser.parts.some(p => p.type === 'text' && p.text.includes('EXTREMELY_IMPORTANT'))) return;
+      if (firstUser.parts.some(p => p.type === 'text' && p.text.startsWith(BOOTSTRAP_MARKER))) return;
 
       // Never restart the controller workflow inside a task subagent (child)
       // session. V1 passes no input to this hook, so take the sessionID from
@@ -645,8 +651,10 @@ export const SuperpowersOptimizedPlugin = async ({ client } = {}) => {
  *    the host's Skill.Info schema: { id, name, description?, autoinvoke?,
  *    path, content }. The file field is `path` — renamed from `location` in
  *    OpenCode v2.0.4.
- * 2. Injects the bootstrap via ctx.session.hook("context"), the V2 equivalent
- *    of V1's experimental.chat.messages.transform.
+ * 2. Injects the bootstrap via ctx.session.hook on `context`, `compaction`, and
+ *    `generate`, the V2 equivalents of V1's
+ *    experimental.chat.messages.transform. Skipping one makes that request
+ *    diverge from the cached prefix (upstream #2391).
  *
  * Note: this fork's safety hooks (tool.execute.before) remain V1-only — the V2
  * host exposes a different tool-interception contract, and shipping an
@@ -702,40 +710,44 @@ async function setup(ctx) {
     console.error('[superpowers-prepared] skill registration failed:', err);
   }
 
-  // 2. Inject bootstrap into the first user message via the V2 context hook.
+  // 2. Inject bootstrap into the first user message via the V2 session
+  // hooks: context (normal turn), compaction (auto-summary), generate.
   // The update notice is a V1-path concern (it is computed from the plugin
   // context there); V2 gets the plain bootstrap.
-  try {
-    await ctx.session.hook('context', async (event) => {
-      try {
-        const bootstrap = getBootstrapContent(V2_MAPPING);
-        if (!bootstrap || !event.messages || !event.messages.length) return;
-        const firstUser = event.messages.find(m => m.role === 'user');
-        if (firstUser && (!firstUser.content || !firstUser.content.length)) return;
-        if (firstUser?.content.some(p => p.type === 'text' && p.text && p.text.includes('EXTREMELY_IMPORTANT'))) return;
+  const injectBootstrap = async (event) => {
+    try {
+      const bootstrap = getBootstrapContent(V2_MAPPING);
+      if (!bootstrap || !event.messages || !event.messages.length) return;
+      const firstUser = event.messages.find(m => m.role === 'user');
+      if (firstUser && (!firstUser.content || !firstUser.content.length)) return;
+      if (firstUser?.content.some(p => p.type === 'text' && p.text && p.text.startsWith(BOOTSTRAP_MARKER))) return;
 
-        // The context event carries the sessionID directly. Skip the
-        // controller bootstrap when this prompt belongs to a task subagent
-        // (child) session. Skills registered above stay available to workers.
-        if (typeof ctx.session.get === 'function' && await isChildSession(
-          (id) => ctx.session.get({ sessionID: id }),
-          event.sessionID,
-        )) return;
+      // The request event carries the sessionID directly. Skip the
+      // controller bootstrap when this prompt belongs to a task subagent
+      // (child) session. Skills registered above stay available to workers.
+      if (typeof ctx.session.get === 'function' && await isChildSession(
+        (id) => ctx.session.get({ sessionID: id }),
+        event.sessionID,
+      )) return;
 
-        // Native compaction can leave only an opaque checkpoint. Keep it
-        // intact and append the transient bootstrap as a user message.
-        if (firstUser) {
-          firstUser.content.unshift({ type: 'text', text: bootstrap });
-        } else {
-          event.messages.push({ role: 'user', content: [{ type: 'text', text: bootstrap }] });
-        }
-      } catch (err) {
-        // Never let hook callback errors break the request pipeline.
-        console.error('[superpowers-prepared] context hook failed:', err);
+      // Native compaction can leave only an opaque checkpoint. Keep it
+      // intact and append the transient bootstrap as a user message.
+      if (firstUser) {
+        firstUser.content.unshift({ type: 'text', text: bootstrap });
+      } else {
+        event.messages.push({ role: 'user', content: [{ type: 'text', text: bootstrap }] });
       }
-    });
-  } catch (err) {
-    console.error('[superpowers-prepared] session hook registration failed:', err);
+    } catch (err) {
+      // Never let hook callback errors break the request pipeline.
+      console.error('[superpowers-prepared] session hook failed:', err);
+    }
+  };
+  for (const hookName of ['context', 'compaction', 'generate']) {
+    try {
+      await ctx.session.hook(hookName, injectBootstrap);
+    } catch (err) {
+      console.error(`[superpowers-prepared] session hook registration failed (${hookName}):`, err);
+    }
   }
 }
 

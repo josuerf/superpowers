@@ -85,6 +85,8 @@ Ensure the work happens in an isolated workspace: use
 superpowers-prepared:using-git-worktrees to create one or verify the existing one.
 Never start implementation on a main/master branch without your human
 partner's explicit consent.
+Before you dispatch the first batch, read
+[references/branch-guard.md](references/branch-guard.md) and follow it.
 
 Conversation memory does not survive compaction. In real sessions,
 controllers that lost their place have re-dispatched entire completed task
@@ -92,7 +94,8 @@ sequences — the single most expensive failure observed. Track progress in
 a ledger file, not only in todos.
 
 - Each plan owns a workspace: at skill start, run this skill's
-  `bash scripts/sdd-workspace PLAN_FILE` — it prints the plan's git-ignored
+  `bash scripts/sdd-workspace PLAN_FILE` by its absolute path, from the
+  working tree you're executing in — it prints the plan's git-ignored
   directory (under `<repo-root>/.superpowers/sdd/`), home to
   every artifact for THIS plan: ledger, briefs, reports, review packages.
   Another plan's directory is never yours to read or write.
@@ -111,7 +114,8 @@ a ledger file, not only in todos.
   when your context no longer remembers creating them. After compaction,
   trust the ledger and `git log` over your own recollection.
 - `git clean -fdx` will destroy the workspace (it's git-ignored scratch); if
-  that happens, recover from `git log`.
+  that happens, recover the completed tasks from `git log`. Rulings and
+  deferred minors are not in git: they are lost.
 
 Read the plan once and note its context and Global Constraints. Then read
 [references/batching.md](references/batching.md), group the tasks into
@@ -196,14 +200,13 @@ Record BASE (`git rev-parse HEAD`) before dispatching — the review package
 and fix-round diffs need it.
 
 - **Batch brief:** before dispatching an implementer, run this skill's
-  `bash scripts/task-brief PLAN_FILE TASKS` — where `TASKS` is the batch's range
-  (`1-6`), an explicit list (`2,5,9`), or a bare number for a task that
-  genuinely earns its own dispatch. It extracts every task's full text into
-  one uniquely named file and reports it as
-  `wrote <path>: <n> lines, <n> task(s)` — take the path out of that line;
-  do not capture the whole sentence into a variable and paste it. Your
-  dispatch should contain: (1) one line on where this batch fits in the
-  project, and one line on why these tasks are one batch; (2) the brief
+  `bash scripts/task-brief PLAN_FILE TASKS` by its absolute path — where
+  `TASKS` is the batch's range (`1-6`), an explicit list (`2,5,9`), or one
+  task ID that genuinely earns its own dispatch. It writes every task's full
+  text to one uniquely named file and reports it as
+  `wrote <path>: <n> lines, <n> task(s)` — take the path out of that line.
+  Your dispatch should contain: (1) one line on where this batch fits in the
+  project, and one on why these tasks are one batch; (2) the brief
   path, introduced as "read this first — it is your requirements, with the
   exact values to use verbatim"; (3) interfaces and decisions from earlier
   batches that the brief cannot know; (4) your resolution of any ambiguity
@@ -241,7 +244,7 @@ Template: [implementer-prompt.md](implementer-prompt.md)
 
 ### 2. Handle the report
 
-**DONE:** Generate the review package (`bash scripts/review-package PLAN_FILE BASE HEAD`, from this skill's directory — it reports `wrote <path>: <n> commit(s), <n> bytes` — take the path from that line; BASE is the commit you recorded before dispatching the implementer — never `HEAD~1`, which silently drops all but the last commit of a multi-commit batch), then dispatch the batch reviewer with the printed path.
+**DONE:** Generate the review package (`bash scripts/review-package PLAN_FILE BASE HEAD` by its absolute path — take the path from its `wrote <path>: …` line; BASE is the commit you recorded before dispatching the implementer, never `HEAD~1`, which silently drops all but the last commit of a batch), then dispatch the batch reviewer with the printed path.
 
 **Any other status** (DONE_WITH_CONCERNS, NEEDS_CONTEXT, BLOCKED): read
 [references/handling-reports.md](references/handling-reports.md) and follow
@@ -258,11 +261,10 @@ final whole-branch review. Never skip the batch review, and never accept a
 report missing either verdict — spec compliance AND task quality are both
 required. Implementer self-review never replaces the batch review.
 
-- Hand the reviewer its diff as a file: the path `scripts/review-package`
-  printed (or, without bash: `git log --oneline`, `git diff --stat`, and
-  `git diff -U10` for the range, redirected to one uniquely named file).
-  Use the BASE you recorded before dispatching the implementer. Never
-  dispatch a batch reviewer without a diff file.
+- Hand the reviewer its diff as a file: the path `review-package` printed
+  (or, without bash: `git log`, `git diff --stat`, and `git diff -U10` for
+  the range, redirected to one uniquely named file). Never dispatch a batch
+  reviewer without a diff file.
 - **Reviewer inputs:** the batch reviewer gets four paths — the same brief
   file, the report file, the review package, and the findings file it must
   write its report to (`…-brief.md` → `…-review-1.md`) — plus the global
