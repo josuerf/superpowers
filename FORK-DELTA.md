@@ -30,6 +30,10 @@ upstream tira a linha desta tabela.
 | `.hermes-plugin/__init__.py` | marcador de bootstrap e mensagens com `superpowers-prepared`; instalação `josuerf/superpowers-prepared` | o nome do plugin está embutido no código do loader | nenhum (pré-convenção) |
 | `.hermes-plugin/plugin.yaml` | nome `superpowers-prepared`, versão, autor `josuerf` | manifesto do plugin para Hermes | nenhum (pré-convenção) |
 | `.opencode/INSTALL.md` | instalação reescrita para o repositório e o plugin do fork (Unix/Windows) | é o documento que o OpenCode aponta para instalar | nenhum (pré-convenção) |
+| `.kimi-plugin/plugin.json` | versão do fork | o manifesto é único por plataforma | nenhum (JSON não tem comentário) |
+| `.muse-plugin/marketplace.json` | versão do fork | o manifesto é único por plataforma | nenhum (JSON não tem comentário) |
+| `.muse-plugin/plugin.json` | versão do fork | o manifesto é único por plataforma | nenhum (JSON não tem comentário) |
+| `gemini-extension.json` | versão do fork | o manifesto é único por plataforma | nenhum (JSON não tem comentário) |
 | `README.md` | README do fork: badges, harness, `.harness.config.json`, duplicação/complexidade, carrasco | a página inicial do repositório é única | nenhum (pré-convenção) |
 | `RELEASE-NOTES.md` | notas de release do fork (v6.x "Superpowers Optimized"), inclusive os syncs com o upstream | histórico de versões é um arquivo só | nenhum (pré-convenção) |
 | `docs/README.opencode.md` | URLs e nomes de arquivo do plugin trocados para `superpowers-prepared` | documento de instalação do upstream, com o nome do pacote | nenhum (pré-convenção) |

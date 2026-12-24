@@ -56,6 +56,7 @@ const DEFAULT_CONFIG: HarnessConfig = {
 			requireReproducibleTrigger: true,
 			focusCategories: [
 				"logic-bugs",
+				"security",
 				"adversarial-inputs",
 				"state-corruption",
 				"concurrency-timing",
