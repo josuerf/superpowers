@@ -1,5 +1,21 @@
 # Superpowers Optimized Release Notes
 
+## v7.2.0 (2026-12-24)
+
+Security is now somebody's job. Until this version the red team and the
+carrasco both said the OWASP pass was "a separate gate", and in the plan flow
+that gate did not exist: a feature built with a plan shipped four routes that
+trusted the tenant sent in the header.
+
+- **Red team:** new category 9, Security. It attacks ownership, fail-open
+  authorization, injection, exposure, protections usable against others, and
+  incomplete fixes.
+- **Carrasco:** security is in its domain. It names the line that refuses a
+  record the user does not own, or reports its absence as Critical/High.
+- **Plans:** any new or changed endpoint, query, or lookup by id is a data
+  access boundary, so the task carries the `security` flag. The red team also
+  runs when the diff has one of those and the plan said `none`.
+
 ## v7.1.0 (2026-12-22)
 
 Sync with upstream `obra/superpowers` v7.0.2 and v7.1.0 (their notes are
