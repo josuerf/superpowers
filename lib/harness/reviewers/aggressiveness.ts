@@ -22,6 +22,8 @@ const FOCUS_CATEGORY_GUIDANCE: Record<string, string> = {
 		"Logic bugs — off-by-one, boolean/operator mistakes (=== vs ==, && vs ||, < vs <=), unreachable or missing state transitions, null/undefined propagation through call chains.",
 	"adversarial-inputs":
 		"Adversarial inputs — the SPECIFIC input that breaks it: 10MB strings, Unicode edge cases (zero-width, RTL, homoglyphs), negatives where positive is assumed, empty vs null vs undefined vs missing key, NaN/Infinity/-0/MAX_SAFE_INTEGER+1, deeply nested objects, strings that look like other types (\"__proto__\", \"null\", \"0\").",
+	security:
+		"Security — a tenant, entity, or record id taken from the header, body, query, or path with no line that refuses what the user does not own; authorization that fails open on error, null, or empty; injection; secrets or personal data exposed; a limit or lockout usable against someone else; a fix that misses the sibling route or method.",
 	"state-corruption":
 		"State corruption — partial writes with no rollback, stale cache reads, non-idempotent retries, ordering assumptions on events that may arrive out of order.",
 	"concurrency-timing":

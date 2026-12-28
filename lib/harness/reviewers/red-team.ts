@@ -8,7 +8,7 @@ import { getFocusGuidance } from "./aggressiveness";
  * drives the harness `review plan` path. Keep the two aligned.
  */
 export const RISK_FLAG_FOCUS: Readonly<Record<string, readonly string[]>> = {
-	security: ["adversarial-inputs", "assumption-violations"],
+	security: ["security", "adversarial-inputs", "assumption-violations"],
 	concurrency: ["concurrency-timing", "state-corruption", "error-cascading"],
 	"data-migration": ["state-corruption", "production-context-assumptions"],
 	regulatory: ["production-context-assumptions", "assumption-violations"],
